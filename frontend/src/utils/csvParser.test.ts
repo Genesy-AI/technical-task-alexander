@@ -223,4 +223,79 @@ Jane,Johnson,jane@example.com`
     expect(result[0].email).toBe('john@example.com')
     expect(result[0].isValid).toBe(true)
   })
+
+  it('should keep known country codes, upper-case them and convert UK to GB', () => {
+    const csv = `firstName,lastName,email,countryCode
+John,Doe,john@example.com,es
+Jane,Smith,jane@example.com,UK
+Bob,Jones,bob@example.com,GB`
+
+    const result = parseCsv(csv)
+
+    expect(result.map((lead) => lead.countryCode)).toEqual(['ES', 'GB', 'GB'])
+    expect(result.every((lead) => lead.invalidCountryCode === undefined)).toBe(true)
+  })
+
+  it('should blank unknown country codes without rejecting the lead', () => {
+    const csv = `firstName,lastName,email,countryCode
+John,Doe,john@example.com,XXX
+Jane,Smith,jane@example.com,12`
+
+    const result = parseCsv(csv)
+
+    expect(result.map((lead) => lead.countryCode)).toEqual([undefined, undefined])
+    expect(result.map((lead) => lead.invalidCountryCode)).toEqual(['XXX', '12'])
+    expect(result.every((lead) => lead.isValid)).toBe(true)
+  })
+
+  it('should read phone, years at company and LinkedIn', () => {
+    const csv = `firstName,lastName,email,phoneNumber,yearsAtCompany,yearsInRole,linkedinUrl
+John,Doe,john@example.com,+1-555-0100x22,7,2,linkedin.com/in/john`
+
+    expect(parseCsv(csv)[0]).toMatchObject({
+      phoneNumber: '+1-555-0100x22',
+      yearsAtCompany: 7,
+      linkedinUrl: 'https://linkedin.com/in/john',
+    })
+    expect(parseCsv(csv)[0].yearsFromRole).toBeUndefined()
+  })
+
+  it('should fall back to yearsInRole and flag it', () => {
+    const csv = `firstName,lastName,email,yearsInRole
+John,Doe,john@example.com,2`
+
+    expect(parseCsv(csv)[0]).toMatchObject({ yearsAtCompany: 2, yearsFromRole: true })
+  })
+
+  it('should blank bad years and LinkedIn values without rejecting the lead', () => {
+    const csv = `firstName,lastName,email,yearsAtCompany,linkedin
+John,Doe,john@example.com,many,example.com/john`
+
+    const [lead] = parseCsv(csv)
+
+    expect(lead.yearsAtCompany).toBeUndefined()
+    expect(lead.linkedinUrl).toBeUndefined()
+    expect(lead).toMatchObject({ isValid: true, invalidYears: 'many', invalidLinkedinUrl: 'example.com/john' })
+  })
+
+  it('should reduce company website to its domain and blank bad values', () => {
+    const csv = `firstName,lastName,email,companyWebsite
+John,Doe,john@example.com,https://www.Acme.io/about
+Jane,Roe,jane@example.com,not a site`
+
+    const [john, jane] = parseCsv(csv)
+
+    expect(john.companyWebsite).toBe('acme.io')
+    expect(jane).toMatchObject({ isValid: true, invalidWebsite: 'not a site' })
+    expect(jane.companyWebsite).toBeUndefined()
+  })
+
+  it('should mark repeated emails as duplicates, ignoring case', () => {
+    const csv = `firstName,lastName,email
+Curtis,Monson,curtis@example.com
+Curtis,Monson,CURTIS@example.com
+Curtis,Monson,other@example.com`
+
+    expect(parseCsv(csv).map((lead) => lead.duplicateOfRow)).toEqual([undefined, 2, undefined])
+  })
 })

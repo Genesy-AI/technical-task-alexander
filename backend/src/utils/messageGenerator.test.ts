@@ -206,4 +206,17 @@ describe('generateMessageFromTemplate', () => {
       expect(result).toBe('Hi John 😊 from TechCorp 🚀!')
     })
   })
+
+  it('should fill the contact fields, including zero years', () => {
+    const lead = {
+      firstName: 'Ada',
+      phoneNumber: '+1 555 0100',
+      yearsAtCompany: 0,
+      linkedinUrl: 'https://linkedin.com/in/ada',
+    }
+
+    expect(generateMessageFromTemplate('{yearsAtCompany} | {phoneNumber} | {linkedinUrl}', lead)).toBe(
+      '0 | +1 555 0100 | https://linkedin.com/in/ada'
+    )
+  })
 })

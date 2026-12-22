@@ -21,24 +21,13 @@ export const CsvImportModal: FC<CsvImportModalProps> = ({ isOpen, onClose }) => 
     const validLeads = csvData.filter((lead) => lead.isValid)
     const invalidLeads = csvData.filter((lead) => !lead.isValid)
 
-    const duplicateGroups = new Map<string, CsvLead[]>()
-    validLeads.forEach((lead) => {
-      const key = `${lead.firstName.toLowerCase()}_${(lead.lastName || '').toLowerCase()}`
-      if (!duplicateGroups.has(key)) {
-        duplicateGroups.set(key, [])
-      }
-      duplicateGroups.get(key)!.push(lead)
-    })
-
-    const duplicatesInCsv = Array.from(duplicateGroups.values())
-      .filter((group) => group.length > 1)
-      .flat()
+    const duplicates = validLeads.filter((lead) => lead.duplicateOfRow !== undefined).length
 
     return {
       total: csvData.length,
-      valid: validLeads.length,
+      valid: validLeads.length - duplicates,
       invalid: invalidLeads.length,
-      duplicatesInCsv: duplicatesInCsv.length,
+      duplicatesInCsv: duplicates,
     }
   }, [csvData])
 
@@ -100,6 +89,10 @@ export const CsvImportModal: FC<CsvImportModalProps> = ({ isOpen, onClose }) => 
         jobTitle: lead.jobTitle || undefined,
         countryCode: lead.countryCode || undefined,
         companyName: lead.companyName || undefined,
+        phoneNumber: lead.phoneNumber,
+        yearsAtCompany: lead.yearsAtCompany,
+        linkedinUrl: lead.linkedinUrl,
+        companyWebsite: lead.companyWebsite,
       }))
 
       return api.leads.bulkImport({ leads: leadsToImport })
@@ -238,7 +231,7 @@ export const CsvImportModal: FC<CsvImportModalProps> = ({ isOpen, onClose }) => 
                   </p>
                   <p className="text-sm text-gray-500">
                     CSV must include: firstName, lastName, email (required). Optional: jobTitle, countryCode,
-                    companyName
+                    companyName, phoneNumber, yearsAtCompany, linkedinUrl, companyWebsite
                   </p>
                 </div>
               )}
@@ -285,6 +278,21 @@ export const CsvImportModal: FC<CsvImportModalProps> = ({ isOpen, onClose }) => 
                         Company
                       </th>
                       <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                        Country
+                      </th>
+                      <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                        Website
+                      </th>
+                      <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                        Phone
+                      </th>
+                      <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                        Years at company
+                      </th>
+                      <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">
+                        LinkedIn
+                      </th>
+                      <th className="px-3 py-2 text-left text-xs font-medium text-gray-500 uppercase">
                         Errors
                       </th>
                     </tr>
@@ -294,7 +302,11 @@ export const CsvImportModal: FC<CsvImportModalProps> = ({ isOpen, onClose }) => 
                       <tr key={index} className={lead.isValid ? 'bg-white' : 'bg-red-50'}>
                         <td className="px-3 py-2 text-sm text-gray-900">{lead.rowIndex - 1}</td>
                         <td className="px-3 py-2">
-                          {lead.isValid ? (
+                          {lead.duplicateOfRow !== undefined ? (
+                            <span className="inline-flex px-2 py-1 text-xs font-semibold text-yellow-800 bg-yellow-100 rounded-full whitespace-nowrap">
+                              Duplicate of row {lead.duplicateOfRow - 1}
+                            </span>
+                          ) : lead.isValid ? (
                             <span className="inline-flex px-2 py-1 text-xs font-semibold text-green-800 bg-green-100 rounded-full">
                               Valid
                             </span>
@@ -309,6 +321,46 @@ export const CsvImportModal: FC<CsvImportModalProps> = ({ isOpen, onClose }) => 
                         </td>
                         <td className="px-3 py-2 text-sm text-gray-900">{lead.email || '-'}</td>
                         <td className="px-3 py-2 text-sm text-gray-900">{lead.companyName || '-'}</td>
+                        <td className="px-3 py-2 text-sm text-gray-900">
+                          {lead.invalidCountryCode ? (
+                            <span className="text-amber-700">
+                              Unknown code “{lead.invalidCountryCode}”, will be left blank
+                            </span>
+                          ) : (
+                            lead.countryCode || '-'
+                          )}
+                        </td>
+                        <td className="px-3 py-2 text-sm text-gray-900">
+                          {lead.invalidWebsite ? (
+                            <span className="text-amber-700">
+                              Invalid website “{lead.invalidWebsite}”, will be left blank
+                            </span>
+                          ) : (
+                            lead.companyWebsite || '-'
+                          )}
+                        </td>
+                        <td className="px-3 py-2 text-sm text-gray-900 whitespace-nowrap">
+                          {lead.phoneNumber || '-'}
+                        </td>
+                        <td className="px-3 py-2 text-sm text-gray-900">
+                          {lead.invalidYears ? (
+                            <span className="text-amber-700">
+                              Invalid “{lead.invalidYears}”, will be left blank
+                            </span>
+                          ) : (
+                            (lead.yearsAtCompany ?? '-')
+                          )}
+                          {lead.yearsFromRole && <span className="block text-xs text-amber-700">from yearsInRole</span>}
+                        </td>
+                        <td className="px-3 py-2 text-sm text-gray-900">
+                          {lead.invalidLinkedinUrl ? (
+                            <span className="text-amber-700">
+                              Not a LinkedIn URL “{lead.invalidLinkedinUrl}”, will be left blank
+                            </span>
+                          ) : (
+                            lead.linkedinUrl || '-'
+                          )}
+                        </td>
                         <td className="px-3 py-2 text-sm text-red-600">{lead.errors.join(', ') || '-'}</td>
                       </tr>
                     ))}
