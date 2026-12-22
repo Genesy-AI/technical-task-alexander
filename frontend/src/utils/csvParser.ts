@@ -1,4 +1,6 @@
 import Papa from 'papaparse'
+import { normalizeLinkedinUrl, normalizeWebsite, normalizeYears } from './contactFields'
+import { normalizeCountryCode } from './countryCode'
 
 export interface CsvLead {
   firstName: string
@@ -6,8 +8,21 @@ export interface CsvLead {
   email: string
   jobTitle?: string
   countryCode?: string
+  /** Raw value from the file when it was not a known code; the lead is imported without a country. */
+  invalidCountryCode?: string
   companyName?: string
+  phoneNumber?: string
+  yearsAtCompany?: number
+  linkedinUrl?: string
+  companyWebsite?: string
+  invalidWebsite?: string
+  /** True when yearsAtCompany was filled from a yearsInRole column. */
+  yearsFromRole?: boolean
+  invalidYears?: string
+  invalidLinkedinUrl?: string
   isValid: boolean
+  /** Row of an earlier lead with the same email; this one will not be imported. */
+  duplicateOfRow?: number
   errors: string[]
   rowIndex: number
 }
@@ -49,6 +64,8 @@ export const parseCsv = (content: string): CsvLead[] => {
     if (Object.values(row).every((value) => !value)) return
 
     const lead: Partial<CsvLead> = { rowIndex: index + 2 }
+    let yearsAtCompany = ''
+    let yearsInRole = ''
 
     Object.entries(row).forEach(([header, value]) => {
       const normalizedHeader = header.toLowerCase().replace(/[^a-z]/g, '')
@@ -68,13 +85,42 @@ export const parseCsv = (content: string): CsvLead[] => {
           lead.jobTitle = trimmedValue || undefined
           break
         case 'countrycode':
-          lead.countryCode = trimmedValue || undefined
+          lead.countryCode = normalizeCountryCode(trimmedValue)
+          lead.invalidCountryCode = trimmedValue && !lead.countryCode ? trimmedValue : undefined
           break
         case 'companyname':
           lead.companyName = trimmedValue || undefined
           break
+        case 'companywebsite':
+        case 'website':
+          lead.companyWebsite = normalizeWebsite(trimmedValue)
+          lead.invalidWebsite = trimmedValue && !lead.companyWebsite ? trimmedValue : undefined
+          break
+        case 'phonenumber':
+        case 'phone':
+          lead.phoneNumber = trimmedValue || undefined
+          break
+        case 'yearsatcompany':
+          yearsAtCompany = trimmedValue
+          break
+        case 'yearsinrole':
+          yearsInRole = trimmedValue
+          break
+        case 'linkedin':
+        case 'linkedinurl':
+        case 'linkedinprofileurl':
+          lead.linkedinUrl = normalizeLinkedinUrl(trimmedValue)
+          lead.invalidLinkedinUrl = trimmedValue && !lead.linkedinUrl ? trimmedValue : undefined
+          break
       }
     })
+
+    const years = yearsAtCompany || yearsInRole
+    if (years) {
+      lead.yearsAtCompany = normalizeYears(years)
+      if (lead.yearsAtCompany === undefined) lead.invalidYears = years
+      else if (!yearsAtCompany) lead.yearsFromRole = true
+    }
 
     const errors: string[] = []
     if (!lead.firstName?.trim()) {
@@ -98,6 +144,15 @@ export const parseCsv = (content: string): CsvLead[] => {
       errors,
     } as CsvLead)
   })
+
+  const firstRowByEmail = new Map<string, number>()
+  for (const lead of data) {
+    if (!lead.isValid) continue
+    const key = lead.email.toLowerCase()
+    const firstRow = firstRowByEmail.get(key)
+    if (firstRow === undefined) firstRowByEmail.set(key, lead.rowIndex)
+    else lead.duplicateOfRow = firstRow
+  }
 
   return data
 }

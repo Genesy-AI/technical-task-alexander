@@ -1,0 +1,5 @@
+firstName,lastName,email,jobTitle,countryCode,companyName,companyWebsite
+Demo,Website,demo.website@gmail.com,CTO,ES,Acme,acme.example
+Demo,Businessmail,demo@acme.example,Head of Sales,UK,Acme,
+Demo,Personal,demo.personal@gmail.com,CTO,US,Globex,
+Demo,Notitle,demo.notitle@gmail.com,,FR,Initech,

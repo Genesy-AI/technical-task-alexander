@@ -1,8 +1,11 @@
 import { FC, useState, useEffect, useCallback, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import toast from 'react-hot-toast'
 import { api } from '../api'
+import { LEAD_FIELDS } from '../utils/leadFields'
+import { hasValue, summarizeTemplate } from '../utils/messageTemplate'
+import { TemplatePreview } from './TemplatePreview'
 
 interface MessageTemplateModalProps {
   isOpen: boolean
@@ -25,6 +28,10 @@ export const MessageTemplateModal: FC<MessageTemplateModalProps> = ({
   } | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const queryClient = useQueryClient()
+  const leads = useQuery({ queryKey: ['leads', 'getMany'], queryFn: async () => api.leads.getMany() })
+  const selectedLeads = (leads.data ?? []).filter((lead) => selectedLeadIds.includes(lead.id))
+  const noneWillGenerate =
+    selectedLeads.length > 0 && summarizeTemplate(template, selectedLeads).skippedCount === selectedLeads.length
 
   const generateMessagesMutation = useMutation({
     mutationFn: async (data: { leadIds: number[]; template: string }) => api.leads.generateMessages(data),
@@ -106,7 +113,12 @@ export const MessageTemplateModal: FC<MessageTemplateModalProps> = ({
     }
   }, [isOpen, handleClose])
 
-  const availableFields = ['firstName', 'lastName', 'email', 'jobTitle', 'companyName', 'countryCode']
+  const [fieldSearch, setFieldSearch] = useState('')
+  const query = fieldSearch.trim().toLowerCase()
+  const matchingFields = LEAD_FIELDS.filter(
+    (field) => field.label.toLowerCase().includes(query) || field.key.toLowerCase().includes(query)
+  )
+  const fieldGroups = [...new Set(matchingFields.map((field) => field.group))]
 
   const insertField = (field: string) => {
     if (textareaRef.current) {
@@ -156,18 +168,49 @@ export const MessageTemplateModal: FC<MessageTemplateModalProps> = ({
                 Message Template
               </label>
               <div className="space-y-3">
-                <div className="flex flex-wrap gap-2">
-                  <span className="text-sm text-gray-600">Insert field:</span>
-                  {availableFields.map((field) => (
-                    <button
-                      key={field}
-                      type="button"
-                      onClick={() => insertField(field)}
-                      className="px-2 py-1 text-xs bg-blue-100 text-blue-800 rounded hover:bg-blue-200 transition-colors"
-                    >
-                      {`{${field}}`}
-                    </button>
-                  ))}
+                <div className="border border-gray-200 rounded-md p-3 space-y-2">
+                  <input
+                    type="search"
+                    value={fieldSearch}
+                    onChange={(e) => setFieldSearch(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()}
+                    placeholder="Search fields to insert"
+                    aria-label="Search fields to insert"
+                    className="w-full px-2 py-1 text-sm border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  />
+                  <div className="max-h-32 overflow-y-auto space-y-2">
+                    {fieldGroups.map((group) => (
+                      <div key={group} className="flex flex-wrap items-center gap-2">
+                        <span className="w-16 text-xs font-medium text-gray-500">{group}</span>
+                        {matchingFields
+                          .filter((field) => field.group === group)
+                          .map((field) => {
+                            const filled = selectedLeads.filter((lead) => hasValue(lead, field.key)).length
+                            return (
+                              <button
+                                key={field.key}
+                                type="button"
+                                title={`{${field.key}}: filled for ${filled} of ${selectedLeads.length} selected leads`}
+                                onClick={() => insertField(field.key)}
+                                className={`px-2 py-1 text-xs rounded transition-colors ${
+                                  filled === selectedLeads.length
+                                    ? 'bg-blue-100 text-blue-800 hover:bg-blue-200'
+                                    : filled > 0
+                                      ? 'bg-amber-100 text-amber-800 hover:bg-amber-200'
+                                      : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                                }`}
+                              >
+                                {field.label}{' '}
+                                <span className="opacity-70">
+                                  {filled}/{selectedLeads.length}
+                                </span>
+                              </button>
+                            )
+                          })}
+                      </div>
+                    ))}
+                    {matchingFields.length === 0 && <p className="text-xs text-gray-500">No matching fields</p>}
+                  </div>
                 </div>
                 <textarea
                   ref={textareaRef}
@@ -185,6 +228,8 @@ export const MessageTemplateModal: FC<MessageTemplateModalProps> = ({
                 lead.
               </p>
             </div>
+
+            <TemplatePreview template={template} leads={selectedLeads} />
 
             {generationResult && (
               <div className="space-y-4">
@@ -259,7 +304,7 @@ export const MessageTemplateModal: FC<MessageTemplateModalProps> = ({
               {(!generationResult || generationResult.errors.length > 0) && (
                 <button
                   type="submit"
-                  disabled={!template.trim() || generateMessagesMutation.isPending}
+                  disabled={!template.trim() || noneWillGenerate || generateMessagesMutation.isPending}
                   className="px-4 py-2 text-sm font-medium text-white bg-blue-600 border border-transparent rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
                   {generateMessagesMutation.isPending ? (
